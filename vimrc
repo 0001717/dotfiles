@@ -1,4 +1,4 @@
-" 2026-05-03
+" 2026-12-13
 " Filename:      /etc/vim/vimrc
 " Purpose:       configuration file for vim
 " Authors:       grml-team (grml.org), (c) Michael Prokop <mika@grml.org>

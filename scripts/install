@@ -5,20 +5,19 @@ set -eu
 usage() {
     cat <<'EOF'
 Usage:
-  scripts/install
-  scripts/install --home
-  scripts/install --etc
+  scripts/install [--home | --etc] [--clean]
+
+Options:
+  --home   Install to the home directory
+  --etc    Install to /etc (default)
+  --clean  Remove backup files without installing
 EOF
 }
 
-mode=home
+mode=etc
+clean=0
 
-if [ "$#" -gt 1 ]; then
-    usage >&2
-    exit 1
-fi
-
-if [ "$#" -eq 1 ]; then
+while [ "$#" -gt 0 ]; do
     case "$1" in
         --home)
             mode=home
@@ -26,12 +25,16 @@ if [ "$#" -eq 1 ]; then
         --etc)
             mode=etc
             ;;
+        --clean)
+            clean=1
+            ;;
         *)
             usage >&2
             exit 1
             ;;
     esac
-fi
+    shift
+done
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
@@ -51,25 +54,48 @@ as_root() {
     exit 1
 }
 
+run() {
+    if [ "$mode" = etc ]; then
+        as_root "$@"
+    else
+        "$@"
+    fi
+}
+
+check_not_directory() {
+    if [ -d "$1" ]; then
+        printf 'refusing to overwrite directory: %s\n' "$1" >&2
+        exit 1
+    fi
+}
+
 copy_file() {
     src=$1
     dst=$2
+    backup="$dst.bak"
+
+    check_not_directory "$backup"
+
+    if [ "$clean" -eq 1 ]; then
+        if [ -e "$backup" ] || [ -L "$backup" ]; then
+            printf 'remove %s\n' "$backup"
+            run rm -f "$backup"
+        fi
+        return
+    fi
+
+    check_not_directory "$dst"
 
     if [ -e "$dst" ]; then
-        printf 'backup %s -> %s.bak\n' "$dst" "$dst"
-        if [ "$mode" = etc ]; then
-            as_root cp "$dst" "$dst.bak"
-        else
-            cp "$dst" "$dst.bak"
-        fi
+        printf 'backup %s -> %s\n' "$dst" "$backup"
+        run cp "$dst" "$backup"
     fi
 
     printf 'install %s -> %s\n' "${src##*/}" "$dst"
+    run cp "$src" "$dst"
+
     if [ "$mode" = etc ]; then
-        as_root cp "$src" "$dst"
         as_root chmod 644 "$dst"
-    else
-        cp "$src" "$dst"
     fi
 }
 
